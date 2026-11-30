@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report suspected vulnerabilities in json-schema-diff by email to security@errant.solutions (see also
+Please report suspected vulnerabilities in json-schema-diff by email to security@support.errant.solutions (see also
 https://errant.solutions/.well-known/security.txt). Include the version (`json-schema-diff --version`), what you
 ran, and what you expected to happen. Please do not open a public issue for a vulnerability.
 
