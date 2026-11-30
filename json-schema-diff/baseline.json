@@ -1,7 +1,7 @@
 {
  "id": "json-schema-diff",
  "last_full": "2026-11-28",
- "sha": "ef3e8d7313931480e7eb187270a97bc627747b9d",
+ "sha": "fe77cdc8f06d8c0a970efc6f95a3b727470900cc",
  "survivors": [
   "schema_diff.x__bound__mutmut_11",
   "schema_diff.x__bound__mutmut_12",
