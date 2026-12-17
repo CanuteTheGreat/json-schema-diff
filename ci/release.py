@@ -149,9 +149,21 @@ def pypi_upload(py="3.13"):
        "python:%s-bookworm" % py, "sleep", "600")
     try:
         sh("docker", "cp", "dist", name + ":/dist")
-        sh("docker", "exec", "-e", "TWINE_USERNAME=__token__", "-e", "TWINE_PASSWORD=" + token, name, "sh", "-c",
-           "python -m pip install -q --upgrade pip twine && "
-           "python -m twine upload --verbose --skip-existing --non-interactive /dist/*.whl /dist/*.tar.gz")
+        cmd = ["docker", "exec", "-e", "TWINE_USERNAME=__token__", "-e", "TWINE_PASSWORD=" + token, name, "sh", "-c",
+               "python -m pip install -q --upgrade pip twine && "
+               "python -m twine upload --verbose --skip-existing --non-interactive /dist/*.whl /dist/*.tar.gz 2>&1"]
+        print("+ " + " ".join(cmd[:6]) + " ... twine upload", flush=True)
+        p = subprocess.run(cmd, text=True, stdout=subprocess.PIPE)
+        print(p.stdout.replace(token, "***"), flush=True)
+        if p.returncode != 0:
+            if "too similar to an existing project" in p.stdout:
+                # Permanent, external: PyPI's typosquat guard refuses this project name. Retrying never helps and the
+                # Forgejo release is already published and verified, so warn loudly instead of failing every tag.
+                # Needs an owner decision (a different PyPI distribution name); other PyPI errors still fail the job.
+                print("::warning::PyPI refuses the name 'json-schema-diff' (too similar to an existing project); "
+                      "PyPI upload skipped, Forgejo release is published")
+                return
+            sys.exit("PyPI upload failed (%d)" % p.returncode)
         print("published to PyPI")
     finally:
         subprocess.run(["docker", "rm", "-f", "-v", name], stdout=subprocess.DEVNULL)
