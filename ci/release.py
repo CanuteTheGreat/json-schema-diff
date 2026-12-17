@@ -151,7 +151,7 @@ def pypi_upload(py="3.13"):
         sh("docker", "cp", "dist", name + ":/dist")
         sh("docker", "exec", "-e", "TWINE_USERNAME=__token__", "-e", "TWINE_PASSWORD=" + token, name, "sh", "-c",
            "python -m pip install -q --upgrade pip twine && "
-           "python -m twine upload --skip-existing --non-interactive /dist/*.whl /dist/*.tar.gz")
+           "python -m twine upload --verbose --skip-existing --non-interactive /dist/*.whl /dist/*.tar.gz")
         print("published to PyPI")
     finally:
         subprocess.run(["docker", "rm", "-f", "-v", name], stdout=subprocess.DEVNULL)
