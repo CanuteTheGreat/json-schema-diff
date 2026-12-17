@@ -11,7 +11,7 @@ Steps, all of which must pass or the job fails:
   5. create (or update) the Forgejo release with the changelog section as notes and
      upload every file + SHA256SUMS as release assets, then download each asset back
      and re-check its hash
-  6. if a PYPI_API_TOKEN secret is configured, upload the same wheel + sdist to PyPI
+  6. (last, after the release is verified) if a PYPI_API_TOKEN secret is configured, upload the same wheel + sdist to PyPI
 
 Stdlib only; talks to the Forgejo API with the job's automatic token.
 """
@@ -133,13 +133,26 @@ echo "wheel installs and runs: OK"
         sh("docker", "exec", name, "sh", "-c", script)
         sh("rm", "-rf", "dist")
         sh("docker", "cp", name + ":/src/dist", "dist")
-        token = os.environ.get("PYPI_API_TOKEN", "")
-        if token:
-            sh("docker", "exec", "-e", "TWINE_USERNAME=__token__", "-e", "TWINE_PASSWORD=" + token, name,
-               "sh", "-c", "cd /src && python -m twine upload --skip-existing --non-interactive dist/*")
-            print("published to PyPI")
-        else:
-            print("PYPI_API_TOKEN not configured: skipping the PyPI upload (Forgejo release only)")
+    finally:
+        subprocess.run(["docker", "rm", "-f", "-v", name], stdout=subprocess.DEVNULL)
+
+
+def pypi_upload(py="3.13"):
+    """Optional second channel, run only AFTER the Forgejo release is published and verified: a PyPI
+    problem (bad token, name rejected) must never keep the primary channel's assets from being published."""
+    token = os.environ.get("PYPI_API_TOKEN", "")
+    if not token:
+        print("PYPI_API_TOKEN not configured: skipping the PyPI upload (Forgejo release only)")
+        return
+    name = "pypi-%s-%s-%d" % (os.path.basename(ROOT), os.environ.get("GITHUB_RUN_ID", "local"), os.getpid())
+    sh("docker", "run", "-d", "--name", name, "--memory", "1g", "--cpus", "2", "--pids-limit", "512",
+       "python:%s-bookworm" % py, "sleep", "600")
+    try:
+        sh("docker", "cp", "dist", name + ":/dist")
+        sh("docker", "exec", "-e", "TWINE_USERNAME=__token__", "-e", "TWINE_PASSWORD=" + token, name, "sh", "-c",
+           "python -m pip install -q --upgrade pip twine && "
+           "python -m twine upload --skip-existing --non-interactive /dist/*.whl /dist/*.tar.gz")
+        print("published to PyPI")
     finally:
         subprocess.run(["docker", "rm", "-f", "-v", name], stdout=subprocess.DEVNULL)
 
@@ -199,6 +212,7 @@ def main():
         if hashlib.sha256(data).hexdigest() != h:
             sys.exit("asset %s does not match its SHA256SUMS entry" % n)
     print("release %s published with %d verified assets: %s" % (tag, len(got), rel["html_url"]))
+    pypi_upload()
 
 
 if __name__ == "__main__":
