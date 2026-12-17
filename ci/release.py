@@ -156,7 +156,7 @@ def pypi_upload(py="3.13"):
         p = subprocess.run(cmd, text=True, stdout=subprocess.PIPE)
         print(p.stdout.replace(token, "***"), flush=True)
         if p.returncode != 0:
-            if "too similar to an existing project" in p.stdout:
+            if "too similar to an existing project" in " ".join(p.stdout.split()):
                 # Permanent, external: PyPI's typosquat guard refuses this project name. Retrying never helps and the
                 # Forgejo release is already published and verified, so warn loudly instead of failing every tag.
                 # Needs an owner decision (a different PyPI distribution name); other PyPI errors still fail the job.
