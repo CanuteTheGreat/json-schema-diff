@@ -11,7 +11,7 @@ Steps, all of which must pass or the job fails:
   5. create (or update) the Forgejo release with the changelog section as notes and
      upload every file + SHA256SUMS as release assets, then download each asset back
      and re-check its hash
-  6. (last, after the release is verified) if a PYPI_API_TOKEN secret is configured, upload the same wheel + sdist to PyPI
+  6. (last, after the release is verified) only if PYPI_PUBLISH=1 and a PYPI_API_TOKEN secret are configured, upload the same wheel + sdist to PyPI
 
 Stdlib only; talks to the Forgejo API with the job's automatic token.
 """
@@ -140,6 +140,11 @@ echo "wheel installs and runs: OK"
 def pypi_upload(py="3.13"):
     """Optional second channel, run only AFTER the Forgejo release is published and verified: a PyPI
     problem (bad token, name rejected) must never keep the primary channel's assets from being published."""
+    if os.environ.get("PYPI_PUBLISH") != "1":
+        # Publishing to PyPI is the owner's decision (2026-12-29): a tag never publishes or registers a name by itself.
+        # Set the Forgejo variable/secret PYPI_PUBLISH=1 (and pass it to this job) to turn the channel on.
+        print("PyPI upload is off (owner decision; set PYPI_PUBLISH=1 to publish): Forgejo release only")
+        return
     token = os.environ.get("PYPI_API_TOKEN", "")
     if not token:
         print("PYPI_API_TOKEN not configured: skipping the PyPI upload (Forgejo release only)")
@@ -160,8 +165,8 @@ def pypi_upload(py="3.13"):
                 # Permanent, external: PyPI's typosquat guard refuses this project name. Retrying never helps and the
                 # Forgejo release is already published and verified, so warn loudly instead of failing every tag.
                 # Needs an owner decision (a different PyPI distribution name); other PyPI errors still fail the job.
-                print("::warning::PyPI refuses the name 'json-schema-diff' (too similar to an existing project); "
-                      "PyPI upload skipped, Forgejo release is published")
+                print("::warning::PyPI refuses the name '%s' (too similar to an existing project); "
+                      "PyPI upload skipped, Forgejo release is published" % os.path.basename(ROOT))
                 return
             sys.exit("PyPI upload failed (%d)" % p.returncode)
         print("published to PyPI")
