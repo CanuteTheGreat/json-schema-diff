@@ -2,6 +2,14 @@
 
 All notable changes. Versions are git tags; each tag has a Forgejo release with checksums.
 
+## 1.5.0 - 2026-12-29
+
+- Errant CLI standard (docs/CLI-STANDARD.md in the Errant Solutions web repo): the same help layout (Target, Output, Failing, Examples, Exit codes, at most 80 columns), `did you mean` hints for a mistyped option or value, no abbreviated options (`--fail` is an error), and every error as `json-schema-diff: error: <what> (<what to do>)` (it was `error: <what>`).
+- `--fail-on` takes `high|medium|low|never` (default `high`). The old values stay as aliases with the same exit codes: `breaking` = `high`, `compatible` = `medium`. `low` is new: it also fails on informational findings. `--fail-on-breaking` still works (hidden from the option list, named in `--help` under Failing).
+- Running with no arguments prints the help on stderr and exits 2 (it was a usage error with the short usage line); a single file argument now also prints the help.
+- An unexpected error is one `error:` line, exit 3.
+- The download name is the command name: `json-schema-diff.py` (the repository file is still `schema_diff.py`).
+
 ## 1.4.0 - 2026-11-23
 
 - Shared CLI contract across the Errant Solutions tools ([docs/CLI-CONTRACT.md](docs/CLI-CONTRACT.md)): exit 0 clean, 1 findings, 2 usage/input error, 3 unexpected runtime error (an uncaught exception used to be a traceback with exit 1). Exit codes this tool already documented for other cases are kept and marked legacy in the README.

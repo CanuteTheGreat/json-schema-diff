@@ -310,8 +310,8 @@ class TestInfoAndCli(Case):
         p = run("--help")
         self.assertEqual(p.returncode, 0, p.stderr)
         text = " ".join(p.stdout.split())
-        self.assertIn("--fail-on-breaking", text)
-        self.assertIn("1.x flag, kept as an alias", text)
+        self.assertIn("--fail-on-breaking still works", text)  # hidden from the option list, named in Failing:
+        self.assertIn("gates on BREAKING even with --fail-on never", text)
 
     def test_fail_on_breaking_gate_and_default_exit(self):
         old, new = obj({"a": {}}), obj({"a": {}}, ["a"])

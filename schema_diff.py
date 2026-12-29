@@ -27,12 +27,12 @@ a new enum value, a field no longer required -- breaks clients).
 Usage:
     json-schema-diff old_schema.json new_schema.json
     json-schema-diff old_schema.json new_schema.json --json
-    json-schema-diff openapi-v1.json openapi-v2.json --fail-on breaking
+    json-schema-diff openapi-v1.json openapi-v2.json --fail-on high
     json-schema-diff old.json new.json --markdown >> CHANGELOG.md
 
-Exit codes (shared CLI contract, docs/CLI-CONTRACT.md):
-    0 = nothing at or above --fail-on (default: breaking)
-    1 = at least one breaking change (or compatible change, with --fail-on compatible)
+Exit codes (docs/CLI-STANDARD.md):
+    0 = nothing at or above --fail-on (default: high = BREAKING changes)
+    1 = at least one BREAKING change (or compatible change, with --fail-on medium)
     2 = usage/input error (bad arguments, a file that is missing, unreadable or not valid JSON,
         a plain schema compared with an OpenAPI spec)
     3 = unexpected runtime error
@@ -41,7 +41,7 @@ Exit codes (shared CLI contract, docs/CLI-CONTRACT.md):
 nothing on stdout.
 """
 
-__version__ = "1.4.0"
+__version__ = "1.5.0"
 
 import argparse
 import json
@@ -699,47 +699,295 @@ def markdown(breaking, compatible, info, old_name, new_name):
     return "\n".join(lines)
 
 
+FAIL_ON_ALIASES = {"breaking": "high", "compatible": "medium"}  # the old --fail-on values: same exit codes
+SEVERITY_OF = {BREAKING: "high", COMPATIBLE: "medium", INFO: "low"}
+
+ERRANT_CLI_INFO = {  # read by ci/gen_tools_table.py and ci/conformance.py (docs/CLI-STANDARD.md)
+    "network": False,
+    "unreachable_exit": None,
+    "fail_on_aliases": FAIL_ON_ALIASES,
+    "legacy_flags": ["--fail-on-breaking"],
+    "no_fail_on": None,
+}
+
+EXAMPLES = """\
+Examples:
+  $ json-schema-diff old.json new.json
+  $ json-schema-diff openapi-v1.json openapi-v2.json --fail-on never
+  $ json-schema-diff old.json new.json --markdown >> CHANGELOG.md
+  $ json-schema-diff --json old.json new.json > diff.json
+
+Failing:
+  high    BREAKING changes (the default); old value breaking
+  medium  also compatible changes; old value compatible
+  low     also informational findings (new: info never failed before)
+  The old flag --fail-on-breaking still works: it gates on BREAKING even
+  with --fail-on never.
+
+Exit codes:
+  0  nothing at or above --fail-on
+  1  at least one finding at or above --fail-on (BREAKING by default)
+  2  usage or input error (bad arguments, a file that is missing, unreadable
+     or not valid JSON, an OpenAPI spec compared with a plain schema)
+  3  unexpected error
+"""
+
+
+def build_parser():
+    ap = ErrantParser(
+        prog="json-schema-diff",
+        description="Compare two JSON Schema or OpenAPI files and report breaking changes.",
+        epilog=EXAMPLES)
+    ap.add_argument("--version", action="version", version="%(prog)s " + __version__)
+    tgt = ap.add_argument_group("Target")
+    tgt.add_argument("old_schema", help="path to the previous/baseline JSON Schema or OpenAPI (JSON) file")
+    tgt.add_argument("new_schema", help="path to the new/candidate JSON Schema or OpenAPI (JSON) file")
+    out = ap.add_argument_group("Output")
+    out.add_argument("--json", action="store_true", help="print one JSON document instead of text")
+    out.add_argument("--markdown", action="store_true", help="print a Markdown changelog section")
+    out.add_argument("--quiet-info", action="store_true", help="leave informational findings out of the text output")
+    out.add_argument("-q", "--quiet", action="store_true",
+                     help="print nothing on stdout; the exit code (and errors on stderr) are the result")
+    fail = ap.add_argument_group("Failing")
+    errant_add_fail_on(fail, "high", FAIL_ON_ALIASES, what="a change")
+    fail.add_argument("--fail-on-breaking", action="store_true", help=argparse.SUPPRESS)  # 1.x flag, in the epilog
+    return ap
+
+
+# BEGIN errant_cli
+# Shared command-line block of the Errant Solutions free tools (stdlib only, Python 3.8+).
+# Source of truth: errant-solutions-web/ci/errant_cli.py. It is vendored between the BEGIN/END markers
+# into every single-file tool by ci/sync-errant-cli.py: do not edit the copy in a tool, edit the source
+# and run the sync. Standard: errant-solutions-web/docs/CLI-STANDARD.md.
+import argparse as _ec_argparse
+import difflib as _ec_difflib
+import os as _ec_os
+import re as _ec_re
+import shutil as _ec_shutil
+import sys as _ec_sys
+import textwrap as _ec_textwrap
+
+ERRANT_CLI_VERSION = 1
+ERRANT_HELP_COLUMNS = 80
+ERRANT_FAIL_ON = ("high", "medium", "low", "never")
+
+
+def errant_error(prog, what, todo):
+    """The one error style: `<command>: error: <what> (<what to do>)` on stderr. Returns the line."""
+    line = "%s: error: %s (%s)" % (prog, what, todo)
+    print(line, file=_ec_sys.stderr)
+    return line
+
+
+def errant_selftest():
+    """Call first thing in main(): ERRANT_SELFTEST_CRASH=1 forces an unexpected error, so exit code 3 is testable."""
+    if _ec_os.environ.get("ERRANT_SELFTEST_CRASH"):
+        raise RuntimeError("forced by ERRANT_SELFTEST_CRASH")
+
+
+def errant_unexpected(prog, exc):
+    """The one line for an unexpected error (no traceback); returns the exit code 3."""
+    errant_error(prog, "unexpected %s: %s" % (type(exc).__name__, exc),
+                 "this is a bug in %s, please report it at https://errant.solutions/contact.html" % prog)
+    return 3
+
+
+def errant_legacy_exit(code, reason):
+    """One stderr line for an exit code kept for existing scripts, e.g. `exit 2 (legacy: unreachable target)`."""
+    print("exit %d (legacy: %s)" % (code, reason), file=_ec_sys.stderr)
+
+
+def errant_positive_seconds(text):
+    try:
+        value = float(text)
+    except ValueError:
+        value = 0.0
+    if not value > 0 or value != value or value == float("inf"):
+        raise _ec_argparse.ArgumentTypeError("must be a number of seconds above 0, e.g. 10")
+    return value
+
+
+def errant_add_timeout(parser, default=10.0, what="each network request"):
+    """`--timeout SECONDS` for every tool that talks to the network."""
+    return parser.add_argument("--timeout", type=errant_positive_seconds, default=default, metavar="SECONDS",
+                               help="give up on %s after SECONDS (default %g)" % (what, default))
+
+
+def errant_add_fail_on(parser, default, aliases=None, what="a finding", extra=""):
+    """The one `--fail-on` flag: high|medium|low|never. `aliases` maps a legacy value onto one of them
+    (accepted, documented in --help, same exit code as before). Read it with errant_fail_on(args.fail_on, aliases)."""
+    aliases = dict(aliases or {})
+    note = ""
+    if aliases:
+        note = " Also accepted: %s." % ", ".join("%s (= %s)" % (k, v) for k, v in sorted(aliases.items()))
+    return parser.add_argument(
+        "--fail-on", choices=list(ERRANT_FAIL_ON) + sorted(aliases), default=default,
+        metavar="{%s}" % ",".join(ERRANT_FAIL_ON),
+        help="exit 1 when %s is at or above this severity; never = always exit 0 for findings "
+             "(default %s).%s%s" % (what, default, note, (" " + extra) if extra else ""))
+
+
+def errant_fail_on(value, aliases=None):
+    """Map an accepted alias onto high|medium|low|never."""
+    return (aliases or {}).get(value, value)
+
+
+def errant_severity_reaches(severity, fail_on):
+    """True when `severity` (high|medium|low, any case) is at or above the canonical `fail_on` threshold."""
+    if fail_on == "never":
+        return False
+    order = {"low": 1, "medium": 2, "high": 3}
+    return order.get(str(severity).lower(), 0) >= order[fail_on]
+
+
+class ErrantFormatter(_ec_argparse.RawDescriptionHelpFormatter):
+    """Help at most 80 columns wide, whatever the terminal says; description and epilog are wrapped per
+    paragraph (a paragraph with an indented line, such as `Examples:` or `Exit codes:` blocks, is kept as written); a long {a,b,c} choice list is
+    shown as the option's name in the usage and spelled out in its help text."""
+
+    def __init__(self, prog, indent_increment=2, max_help_position=24, width=None):
+        if width is None:
+            width = min(_ec_shutil.get_terminal_size().columns, ERRANT_HELP_COLUMNS) - 2
+        super().__init__(prog, indent_increment, max_help_position, width)
+
+    def _fill_text(self, text, width, indent):
+        out = []
+        for para in _ec_re.split(r"\n\s*\n", text.strip("\n")):
+            lines = para.split("\n")
+            if lines[0][:1] in (" ", "\t", "$") or any(ln[:1] in (" ", "\t") for ln in lines[1:]):
+                out.append("\n".join(indent + ln if ln.strip() else ln for ln in lines))
+            else:
+                out.append(_ec_textwrap.fill(" ".join(p.strip() for p in lines), max(width, 20), initial_indent=indent,
+                                             subsequent_indent=indent, break_long_words=False, break_on_hyphens=False))
+        return "\n\n".join(out)
+
+    @staticmethod
+    def _long_choices(action):
+        return (action.metavar is None and action.choices is not None
+                and len(",".join(str(c) for c in action.choices)) > 24)
+
+    def _metavar_formatter(self, action, default_metavar):
+        if self._long_choices(action):
+            name = action.dest.upper() if action.option_strings else action.dest
+            return lambda tuple_size: (name,) * tuple_size
+        return super()._metavar_formatter(action, default_metavar)
+
+    def _get_help_string(self, action):
+        text = action.help or ""
+        if self._long_choices(action):
+            text += " (one of: %s)" % ", ".join(str(c) for c in action.choices)
+        return text
+
+
+class ErrantParser(_ec_argparse.ArgumentParser):
+    """argparse with the Errant standard behaviour: no abbreviations, did-you-mean for flags and choices,
+    help on stderr and exit 2 when nothing (or a required argument) is given, errors in the one style
+    `<command>: error: <what> (<what to do>)`, exit code 2 for every usage error."""
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("allow_abbrev", False)
+        kwargs.setdefault("formatter_class", ErrantFormatter)
+        self._ec_help_on_empty = kwargs.pop("help_on_empty", True)
+        super().__init__(*args, **kwargs)
+
+    # -- helpers -------------------------------------------------------------------------------------------
+    def _ec_flags(self):
+        return sorted(f for a in self._actions for f in a.option_strings if f.startswith("--"))
+
+    def _ec_known(self):
+        return {f for a in self._actions for f in a.option_strings}
+
+    def _ec_hint(self):
+        return "run `%s --help`" % self.prog
+
+    def fail(self, what, todo=None):
+        """Usage error from tool code: `<command>: error: <what> (<todo>)`, exit 2."""
+        errant_error(self.prog, what, todo or self._ec_hint())
+        _ec_sys.exit(2)
+
+    def _ec_check_flags(self, args):
+        """Unknown flags are reported first (before a missing required argument hides them)."""
+        known = self._ec_known()
+        for tok in args:
+            if tok == "--":
+                return
+            if not tok.startswith("-") or tok == "-" or _ec_re.match(r"^-\d", tok):
+                continue
+            name = tok.split("=", 1)[0] if tok.startswith("--") else tok[:2]
+            if name in known:
+                continue
+            near = [f for f in self._ec_flags() if name.startswith("--") and f.startswith(name)][:3]  # an abbreviation
+            near = near or _ec_difflib.get_close_matches(name, self._ec_flags(), n=2, cutoff=0.6)
+            todo = ("did you mean %s? run `%s --help` for all options" % (" or ".join(near), self.prog)
+                    if near else self._ec_hint() + " for the options")
+            self.fail("unknown option %s" % name, todo)
+
+    # -- argparse hooks ------------------------------------------------------------------------------------
+    def parse_known_args(self, args=None, namespace=None):
+        argv = list(_ec_sys.argv[1:] if args is None else args)
+        if not argv and self._ec_help_on_empty and self.prefix_chars:
+            self.print_help(_ec_sys.stderr)
+            _ec_sys.exit(2)
+        self._ec_check_flags(argv)
+        return super().parse_known_args(argv, namespace)
+
+    def error(self, message):
+        m = _ec_re.match(r"the following arguments are required: (.*)$", message)
+        if m:
+            self.print_help(_ec_sys.stderr)
+            print(file=_ec_sys.stderr)
+            self.fail("missing required argument: %s" % m.group(1), "see the usage above")
+        m = _ec_re.match(r"unrecognized arguments: (.*)$", message)
+        if m:
+            self.fail("unexpected argument %s" % m.group(1).split()[0], self._ec_hint())
+        m = _ec_re.match(r"argument (.+?): invalid choice: '?(.*?)'? \(choose from (.*)\)$", message)
+        if m:
+            names, bad, shown = m.groups()
+            choices = [c.strip().strip("'") for c in shown.split(", ")]
+            near = _ec_difflib.get_close_matches(bad, choices, n=2, cutoff=0.5)
+            near = near or [c for c in choices if c.lower() == bad.lower()]
+            lead = "did you mean %s? " % " or ".join("'%s'" % n for n in near) if near else ""
+            self.fail("invalid value '%s' for %s" % (bad, names.split("/")[0]),
+                      "%schoose from %s" % (lead, ", ".join(choices)))
+        m = _ec_re.match(r"argument (.+?): expected (one argument|at least one argument|\d+ arguments?)$", message)
+        if m:
+            self.fail("%s needs a value" % m.group(1).split("/")[0], "for example `%s %s VALUE`; %s"
+                      % (self.prog, m.group(1).split("/")[0], self._ec_hint()))
+        m = _ec_re.match(r"argument (.+?): invalid (int|float|\w+) value: '?(.*?)'?$", message)
+        if m:
+            kind = {"int": "a whole number", "float": "a number"}.get(m.group(2), "a " + m.group(2))
+            self.fail("invalid value '%s' for %s" % (m.group(3), m.group(1).split("/")[0]), "expected " + kind)
+        m = _ec_re.match(r"argument (.+?): (.*)$", message)
+        if m:
+            self.fail("%s: %s" % (m.group(1).split("/")[0], m.group(2)), self._ec_hint())
+        self.fail(message, self._ec_hint())
+# END errant_cli
+
+
 def main(argv=None):
     """Entry point. Any unexpected exception is a runtime error (exit 3), never a bare traceback exit 1."""
     try:
+        errant_selftest()
         return _main(argv)
     except Exception as exc:  # SystemExit (argparse usage errors, exit 2) is not an Exception
-        print("json-schema-diff: error: %s: %s" % (type(exc).__name__, exc), file=sys.stderr)
-        return 3
+        return errant_unexpected("json-schema-diff", exc)
 
 
 def _main(argv=None):
-    parser = argparse.ArgumentParser(prog="json-schema-diff",
-                                     description="JSON Schema / OpenAPI breaking-change detector",
-                                     epilog="Exit codes: 0 nothing at/above --fail-on, 1 breaking (or compatible) "
-                                            "changes, 2 usage/input error, 3 unexpected error.")
-    parser.add_argument("--version", action="version", version="%(prog)s " + __version__)
-    parser.add_argument("old_schema", help="path to the previous/baseline JSON Schema or OpenAPI (JSON) file")
-    parser.add_argument("new_schema", help="path to the new/candidate JSON Schema or OpenAPI (JSON) file")
-    parser.add_argument("--json", action="store_true", help="emit machine-readable JSON output")
-    parser.add_argument("--markdown", action="store_true", help="emit a Markdown changelog section")
-    parser.add_argument("--fail-on", choices=["breaking", "compatible", "never"], default="breaking",
-                        help="exit 1 on BREAKING changes (default), on any non-info change, or never")
-    parser.add_argument("--fail-on-breaking", action="store_true",
-                        help="1.x flag, kept as an alias: exit 1 on BREAKING changes (already the default; "
-                             "with --fail-on never it still gates on BREAKING)")
-    parser.add_argument("--quiet-info", action="store_true", help="suppress informational findings in text output")
-    parser.add_argument("-q", "--quiet", action="store_true",
-                        help="print nothing on stdout; the exit code (and errors on stderr) are the result")
+    parser = build_parser()
     args = parser.parse_args(argv)
 
     try:
         old = load_schema(args.old_schema)
         new = load_schema(args.new_schema)
     except (OSError, ValueError) as e:  # ValueError covers bad JSON and bad UTF-8
-        print(f"error: {e}", file=sys.stderr)
-        return 2
+        parser.fail(str(e), "check that both files exist, can be read and hold valid JSON")
 
     findings = []
     mode = "openapi" if is_openapi(old) and is_openapi(new) else "schema"
     if is_openapi(old) != is_openapi(new):
-        print("error: one file is an OpenAPI/Swagger spec and the other a plain JSON Schema", file=sys.stderr)
-        return 2
+        parser.fail("one file is an OpenAPI/Swagger spec and the other a plain JSON Schema",
+                    "compare two specs or two schemas")
     if mode == "openapi":
         diff_openapi(old, new, findings)
     else:
@@ -749,12 +997,10 @@ def _main(argv=None):
     compatible = [f for f in findings if f.severity == COMPATIBLE]
     info = [f for f in findings if f.severity == INFO]
 
-    if args.fail_on == "never" and not args.fail_on_breaking:
-        code = 0
-    elif breaking or (args.fail_on == "compatible" and compatible):
-        code = 1
-    else:
-        code = 0
+    fail_on = errant_fail_on(args.fail_on, FAIL_ON_ALIASES)
+    if args.fail_on_breaking and fail_on == "never":
+        fail_on = "high"  # the 1.x flag still gates on BREAKING
+    code = 1 if any(errant_severity_reaches(SEVERITY_OF[f.severity], fail_on) for f in findings) else 0
 
     if args.quiet:
         pass

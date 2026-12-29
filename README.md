@@ -77,7 +77,7 @@ scoop install errant-tools/json-schema-diff                 # after: scoop bucke
 ```
 
 Or download the single file (stdlib-only Python 3.8+) and run it directly:
-`curl -fsSLO https://errant.solutions/downloads/schema_diff.py && python3 schema_diff.py --help`.
+`curl -fsSLO https://errant.solutions/downloads/json-schema-diff.py && python3 json-schema-diff.py --help`.
 Every [release](https://git.canutethegreat.com/CanuteTheGreat/json-schema-diff/releases) has a changelog, the wheel, the sdist and a `SHA256SUMS` file.
 The checksums are signed (`SHA256SUMS.asc`). Verify: `gpg --verify SHA256SUMS.asc SHA256SUMS` (key: https://errant.solutions/signing-key.asc, fingerprint `5439 3549 39B9 C055 2A68  E9BB E323 A6A3 AC0A 6506`, also in `keys/release-signing.asc`).
 Not on PyPI yet, so plain `pipx install json-schema-diff` doesn't work until it's published there.
@@ -92,14 +92,30 @@ json-schema-diff old.json new.json --markdown >> CHANGELOG.md     # changelog se
 json-schema-diff old.json new.json --fail-on never                # report only
 ```
 
-Exit codes (the shared Errant Solutions CLI contract, see [docs/CLI-CONTRACT.md](docs/CLI-CONTRACT.md)):
+With no arguments it prints the help on stderr and exits 2. The tool reads two local files and opens no
+network connection, so it has no timeout option.
+
+### `--fail-on high|medium|low|never` (default `high`)
+
+| `--fail-on` | exit 1 when there is | old value, same exit code |
+|---|---|---|
+| `high` (default) | a BREAKING change | `breaking` |
+| `medium` | a BREAKING or a compatible change | `compatible` |
+| `low` | any finding, informational ones included (new: `info` findings never failed before) | |
+| `never` | nothing (always 0) | `never` |
+
+`--fail-on-breaking` (the 1.x flag) still works with the same exit codes: it gates on BREAKING even with `--fail-on never`.
+
+Exit codes (the Errant Solutions CLI standard, see [docs/CLI-CONTRACT.md](docs/CLI-CONTRACT.md)):
 
 | Code | Meaning |
 |---|---|
-| 0 | nothing at or above `--fail-on` (default `breaking`) |
-| 1 | at least one BREAKING change (or any compatible change with `--fail-on compatible`) |
+| 0 | nothing at or above `--fail-on` (default `high`; `breaking`, `compatible` and `never` also accepted) |
+| 1 | at least one finding at or above `--fail-on`: a BREAKING change by default |
 | 2 | usage/input error: bad arguments, a missing, unreadable or invalid JSON file, or one file is OpenAPI and the other a plain schema |
-| 3 | unexpected runtime error (message on stderr) |
+| 3 | unexpected runtime error (one `error:` line on stderr) |
+
+This tool has no legacy exit codes: nothing it does can be "unreachable". (Other Errant tools keep legacy codes until the next major version, not before 2027-07-01.)
 
 `--json` prints one object: `schema_version` (currently 1), `tool`, `version`, `exit_code`, `mode`, `breaking`, `compatible`, `info` and `summary`;
 its JSON Schema is [schema/json-schema-diff.schema.json](schema/json-schema-diff.schema.json). `--quiet` (`-q`) prints nothing on stdout, so the

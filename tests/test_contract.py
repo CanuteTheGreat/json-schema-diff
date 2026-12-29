@@ -262,14 +262,15 @@ class TestOutputs(Base):
     def test_errors(self):
         p = self.run_tool("{not json", self.NEW)
         self.assertEqual(p.returncode, 2)
-        self.assertTrue(p.stderr.startswith("error: "), p.stderr)
+        self.assertTrue(p.stderr.startswith("json-schema-diff: error: "), p.stderr)
         p = subprocess.run([sys.executable, TOOL, os.path.join(self.tmp, "missing.json"), self.write("n.json", {})],
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 2)
         self.assertIn("error: [Errno 2] No such file or directory", p.stderr)
+        self.assertIn("(check that both files exist", p.stderr)
         p = self.run_tool(specs.OAS_OLD, self.NEW)
-        self.assertEqual((p.returncode, p.stderr), (2, "error: one file is an OpenAPI/Swagger spec and the other a "
-                                                       "plain JSON Schema\n"))
+        self.assertEqual((p.returncode, p.stderr), (2, "json-schema-diff: error: one file is an OpenAPI/Swagger spec and the "
+                                                       "other a plain JSON Schema (compare two specs or two schemas)\n"))
         p = self.run_tool({"openapi": "3.1.0"}, {"openapi": "3.1.0"}, "--json")  # no paths: plain schemas
         self.assertEqual(json.loads(p.stdout)["mode"], "schema")
 

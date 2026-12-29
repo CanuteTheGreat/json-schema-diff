@@ -44,7 +44,7 @@ class TestExitCodes(unittest.TestCase):
             rc, out, err = cli(*a)
             self.assertEqual(rc, 2, a)
             self.assertEqual(out, "", a)
-            self.assertIn("usage:", err)
+            self.assertTrue("usage:" in err or "error:" in err, err)
 
     def test_missing_file_is_2(self):
         missing = os.path.join(tempfile.gettempdir(), "no-such-schema-file.json")
