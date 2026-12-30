@@ -1,0 +1,4 @@
+# json-schema-diff: mutants no user can tell from the original (the shared block's are in mutation-equivalent-errant.txt).
+# The incremental mutation gate reads every ci/mutation-equivalent*.txt as known survivors. Format: <mutmut key> # reason
+schema_diff.x__main__mutmut_22 # `is_openapi(old) and is_openapi(new)` -> `or`: when only one is OpenAPI the next statement exits 2 anyway, so `mode` is never read then
+schema_diff.x__main__mutmut_50 # root path "" -> None: every use is `if path`/_join(path, key), so "" and None behave the same (a root finding prints "$", a child prints just its key)
