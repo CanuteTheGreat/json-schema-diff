@@ -12,7 +12,8 @@
 #   ci/install-channels.sh [python-version]
 set -eu
 PY="${1:-3.13}"
-REPO=$(sed -n 's/^name = "\(.*\)"/\1/p' pyproject.toml | head -1)   # == the Forgejo repo name
+REPO="$(basename "$(pwd)")"   # the Forgejo repo name (the directory the repo is checked out in, as in run-tests.sh)
+DIST=$(sed -n 's/^name = "\(.*\)"/\1/p' pyproject.toml | head -1)   # the PyPI distribution name (pipx uninstall takes this)
 CMD=$(sed -n '/^\[project.scripts\]/{n;s/ =.*//p;}' pyproject.toml)
 VPATH=$(sed -n '/^\[tool.hatch.version\]/{n;s/^path = "\(.*\)"/\1/p;}' pyproject.toml)
 NAME="inst-${REPO}-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-0}-$$"
@@ -22,7 +23,7 @@ docker run -d --name "$NAME" --memory 1g --memory-swap 1g --cpus 2 --pids-limit 
   "python:$PY-bookworm" sleep 1800 >/dev/null
 # extra packages the README says the single-file download needs (e.g. boto3), installed the way a user would
 DEPS=$(cat ci/download-deps 2>/dev/null || true)
-docker exec -e REPO="$REPO" -e CMD="$CMD" -e VPATH="$VPATH" -e DEPS="$DEPS" "$NAME" sh -ec '
+docker exec -e REPO="$REPO" -e DIST="$DIST" -e CMD="$CMD" -e VPATH="$VPATH" -e DEPS="$DEPS" "$NAME" sh -ec '
   FORGEJO=https://git.canutethegreat.com
   API=$FORGEJO/api/v1/repos/CanuteTheGreat/$REPO
   fetch() { for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsSL --retry 3 "$@" && return 0; sleep $((i * 6)); done; return 1; }
@@ -37,12 +38,12 @@ docker exec -e REPO="$REPO" -e CMD="$CMD" -e VPATH="$VPATH" -e DEPS="$DEPS" "$NA
   OUT=$($CMD --version); echo "pipx (default branch): $OUT"
   [ "$OUT" = "$CMD $WANT" ] || { echo "CHANNEL FAILED: pipx default branch printed \"$OUT\", want \"$CMD $WANT\""; exit 1; }
   $CMD --help >/dev/null
-  pipx uninstall -q "$REPO" >/dev/null
+  pipx uninstall -q "$DIST" >/dev/null
 
   pipx install -q "git+$FORGEJO/CanuteTheGreat/$REPO.git@$TAG"
   OUT=$($CMD --version); echo "pipx ($TAG): $OUT"
   [ "$OUT" = "$CMD ${TAG#v}" ] || { echo "CHANNEL FAILED: pipx @$TAG printed \"$OUT\""; exit 1; }
-  pipx uninstall -q "$REPO" >/dev/null
+  pipx uninstall -q "$DIST" >/dev/null
 
   mkdir -p /tmp/rel && cd /tmp/rel
   fetch "$API/releases/latest" | python -c "import json,sys

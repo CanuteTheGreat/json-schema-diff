@@ -41,7 +41,7 @@ Exit codes (docs/CLI-STANDARD.md):
 nothing on stdout.
 """
 
-__version__ = "1.5.0"
+__version__ = "1.5.1"
 
 import argparse
 import json

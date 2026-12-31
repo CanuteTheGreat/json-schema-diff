@@ -3,7 +3,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = "json-schema-diff"
+name = "errant-json-schema-diff"
 dynamic = ["version"]
 description = "Classify JSON Schema and OpenAPI changes as breaking, compatible or informational for CI gates"
 readme = "README.md"

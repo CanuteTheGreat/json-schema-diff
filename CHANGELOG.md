@@ -2,6 +2,11 @@
 
 All notable changes. Versions are git tags; each tag has a Forgejo release with checksums.
 
+## 1.5.1 - 2026-12-30
+
+- Published on PyPI as `errant-json-schema-diff` (`pipx install errant-json-schema-diff`). Only the distribution name changes: the command, the module, the repository and the download name stay `json-schema-diff`. No change of behaviour.
+- The licence text names Errant Solutions as the copyright holder, like the other tools.
+
 ## 1.5.0 - 2026-12-29
 
 - Errant CLI standard (docs/CLI-STANDARD.md in the Errant Solutions web repo): the same help layout (Target, Output, Failing, Examples, Exit codes, at most 80 columns), `did you mean` hints for a mistyped option or value, no abbreviated options (`--fail` is an error), and every error as `json-schema-diff: error: <what> (<what to do>)` (it was `error: <what>`).

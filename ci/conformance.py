@@ -418,7 +418,8 @@ def main():
         d = os.path.abspath(a.tool_dir or ".")
         name = a.tool
         if not name:
-            m = re.search(r'^name\s*=\s*"([^"]+)"', open(os.path.join(d, "pyproject.toml")).read(), re.M)
+            # the tool table is keyed by the command (== the repo name); the PyPI distribution name may differ from it
+            m = re.search(r'^\[project\.scripts\]\s*\n([A-Za-z0-9_.-]+)\s*=', open(os.path.join(d, "pyproject.toml")).read(), re.M)
             name = m.group(1)
         targets = {name: d}
     failures, excepted, passed, failing = list(problems), [], 0, set()

@@ -1406,8 +1406,8 @@
    "command": "json-schema-diff",
    "file": "schema_diff.py",
    "download": "json-schema-diff.py",
-   "version": "1.5.0",
-   "tag": "v1.5.0",
+   "version": "1.5.1",
+   "tag": "v1.5.1",
    "summary": "Compare two JSON Schema or OpenAPI files and report breaking changes.",
    "network": false,
    "unreachable_exit": null,
@@ -1569,9 +1569,10 @@
     }
    ],
    "install": {
-    "pypi": false,
+    "pypi": true,
     "pipx": [
-     "pipx install git+https://github.com/CanuteTheGreat/json-schema-diff.git@v1.5.0"
+     "pipx install errant-json-schema-diff",
+     "pipx install git+https://github.com/CanuteTheGreat/json-schema-diff.git@v1.5.1"
     ],
     "brew": [
      "brew tap canutethegreat/errant-tools",
@@ -2905,8 +2906,9 @@
     }
    ],
    "install": {
-    "pypi": false,
+    "pypi": true,
     "pipx": [
+     "pipx install webhook-sig-verifier",
      "pipx install git+https://github.com/CanuteTheGreat/webhook-sig-verifier.git@v1.4.0"
     ],
     "brew": [
