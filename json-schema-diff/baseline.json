@@ -1,7 +1,7 @@
 {
  "id": "json-schema-diff",
  "last_full": "2026-12-26",
- "sha": "e8d175cced45d40db7ec50c682c43799439c4696",
+ "sha": "fdaffb779cedf6489b7f011e680cecee1ec327ba",
  "survivors": [
   "schema_diff.x__bound__mutmut_11",
   "schema_diff.x__bound__mutmut_12",
@@ -65,6 +65,7 @@
   "schema_diff.x__main__mutmut_184",
   "schema_diff.x__main__mutmut_215",
   "schema_diff.x__main__mutmut_217",
+  "schema_diff.x__main__mutmut_22",
   "schema_diff.x__main__mutmut_245",
   "schema_diff.x__main__mutmut_3",
   "schema_diff.x__main__mutmut_32",
@@ -78,6 +79,7 @@
   "schema_diff.x__main__mutmut_46",
   "schema_diff.x__main__mutmut_47",
   "schema_diff.x__main__mutmut_48",
+  "schema_diff.x__main__mutmut_50",
   "schema_diff.x__main__mutmut_51",
   "schema_diff.x__main__mutmut_54",
   "schema_diff.x__main__mutmut_59",
@@ -285,6 +287,8 @@
   "schema_diff.x_diff_type__mutmut_39",
   "schema_diff.x_diff_type__mutmut_56",
   "schema_diff.x_diff_type__mutmut_64",
+  "schema_diff.x_errant_positive_seconds__mutmut_14",
+  "schema_diff.x_errant_severity_reaches__mutmut_14",
   "schema_diff.x_load_schema__mutmut_106",
   "schema_diff.x_load_schema__mutmut_14",
   "schema_diff.x_load_schema__mutmut_16",
@@ -323,6 +327,17 @@
   "schema_diff.x_resolve_ref__mutmut_42",
   "schema_diff.x_resolve_ref__mutmut_46",
   "schema_diff.x_resolve_ref__mutmut_6",
-  "schema_diff.x_resolve_ref__mutmut_7"
+  "schema_diff.x_resolve_ref__mutmut_7",
+  "schema_diff.x\u01c1ErrantFormatter\u01c1_fill_text__mutmut_37",
+  "schema_diff.x\u01c1ErrantFormatter\u01c1_fill_text__mutmut_38",
+  "schema_diff.x\u01c1ErrantParser\u01c1_ec_check_flags__mutmut_23",
+  "schema_diff.x\u01c1ErrantParser\u01c1_ec_check_flags__mutmut_26",
+  "schema_diff.x\u01c1ErrantParser\u01c1_ec_check_flags__mutmut_48",
+  "schema_diff.x\u01c1ErrantParser\u01c1error__mutmut_175",
+  "schema_diff.x\u01c1ErrantParser\u01c1error__mutmut_177",
+  "schema_diff.x\u01c1ErrantParser\u01c1error__mutmut_189",
+  "schema_diff.x\u01c1ErrantParser\u01c1error__mutmut_191",
+  "schema_diff.x\u01c1ErrantParser\u01c1error__mutmut_29",
+  "schema_diff.x\u01c1ErrantParser\u01c1error__mutmut_31"
  ]
 }
